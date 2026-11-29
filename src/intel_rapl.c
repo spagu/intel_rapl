@@ -224,12 +224,21 @@ sysctl_rapl_pl(SYSCTL_HANDLER_ARGS)
 	return (rapl_set_limit(pl2, watts));
 }
 
+/*
+ * One handler serves all four window sysctls; arg2 says which limit and
+ * which unit.  The millisecond pair exists because a burst window is usually
+ * shorter than a second and reads as zero through the seconds pair.
+ */
+#define	RAPL_WINDOW_PL2	0x1
+#define	RAPL_WINDOW_MS	0x2
+
 static int
 sysctl_rapl_window(SYSCTL_HANDLER_ARGS)
 {
 	uint64_t reg;
-	uint32_t sec, field;
-	bool pl2 = (arg2 != 0);
+	uint32_t val, field;
+	bool pl2 = (arg2 & RAPL_WINDOW_PL2) != 0;
+	bool ms = (arg2 & RAPL_WINDOW_MS) != 0;
 	int shift, error;
 
 	shift = pl2 ? PKG_LIMIT_PL2_SHIFT : 0;
@@ -240,16 +249,18 @@ sysctl_rapl_window(SYSCTL_HANDLER_ARGS)
 
 	field = (uint32_t)((reg >> (shift + PKG_LIMIT_TIME_Y_SHIFT)) &
 	    PKG_LIMIT_TIME_MASK);
-	sec = rapl_window_decode(field, sc.time_unit_shift);
+	val = ms ? rapl_window_decode_ms(field, sc.time_unit_shift) :
+	    rapl_window_decode(field, sc.time_unit_shift);
 
-	error = sysctl_handle_int(oidp, &sec, 0, req);
+	error = sysctl_handle_int(oidp, &val, 0, req);
 	if (error != 0 || req->newptr == NULL)
 		return (error);
 
 	if (sc.locked)
 		return (EPERM);
 
-	field = rapl_window_encode(sec, sc.time_unit_shift);
+	field = ms ? rapl_window_encode_ms(val, sc.time_unit_shift) :
+	    rapl_window_encode(val, sc.time_unit_shift);
 	reg &= ~(PKG_LIMIT_TIME_MASK << (shift + PKG_LIMIT_TIME_Y_SHIFT));
 	reg |= (uint64_t)field << (shift + PKG_LIMIT_TIME_Y_SHIFT);
 
@@ -388,8 +399,18 @@ rapl_init(void)
 	SYSCTL_ADD_PROC(&rapl_sysctl_ctx, SYSCTL_CHILDREN(rapl_sysctl_tree),
 	    OID_AUTO, "pl2_window_sec",
 	    CTLTYPE_UINT | CTLFLAG_RW | CTLFLAG_MPSAFE,
-	    NULL, 1, sysctl_rapl_window, "IU",
+	    NULL, RAPL_WINDOW_PL2, sysctl_rapl_window, "IU",
 	    "Interval the burst limit is averaged over (s)");
+	SYSCTL_ADD_PROC(&rapl_sysctl_ctx, SYSCTL_CHILDREN(rapl_sysctl_tree),
+	    OID_AUTO, "pl1_window_ms",
+	    CTLTYPE_UINT | CTLFLAG_RW | CTLFLAG_MPSAFE,
+	    NULL, RAPL_WINDOW_MS, sysctl_rapl_window, "IU",
+	    "Interval the sustained limit is averaged over (ms)");
+	SYSCTL_ADD_PROC(&rapl_sysctl_ctx, SYSCTL_CHILDREN(rapl_sysctl_tree),
+	    OID_AUTO, "pl2_window_ms",
+	    CTLTYPE_UINT | CTLFLAG_RW | CTLFLAG_MPSAFE,
+	    NULL, RAPL_WINDOW_PL2 | RAPL_WINDOW_MS, sysctl_rapl_window, "IU",
+	    "Interval the burst limit is averaged over (ms)");
 
 	SYSCTL_ADD_PROC(&rapl_sysctl_ctx, SYSCTL_CHILDREN(rapl_sysctl_tree),
 	    OID_AUTO, "power_mw", CTLTYPE_UINT | CTLFLAG_RD | CTLFLAG_MPSAFE,

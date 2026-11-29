@@ -65,7 +65,7 @@ Only the package domain is implemented.
 .It Va hw.intel_rapl.tdp_watts
 Package thermal design power, in watts.
 Read-only.
-.It Va hw.intel_rapl.max_watts
+.It Va hw.intel_rapl.hw_max_watts
 Highest limit the hardware advertises.
 Zero when the firmware leaves the field unpopulated.
 Read-only.
@@ -80,6 +80,17 @@ Sustained power limit, in watts.
 This is the figure that governs steady-state temperature.
 .It Va hw.intel_rapl.pl2_watts
 Short-term burst limit, in watts.
+.It Va hw.intel_rapl.pl1_window_sec
+.It Va hw.intel_rapl.pl2_window_sec
+Interval the sustained and the burst limit are averaged over, in seconds.
+A window shorter than a second reads as zero, and a write of zero is treated
+as one second.
+.It Va hw.intel_rapl.pl1_window_ms
+.It Va hw.intel_rapl.pl2_window_ms
+The same intervals in milliseconds.
+They read and write the same register fields as the variables above and are
+the ones to use for a burst window, which is commonly a few milliseconds long.
+A write is rounded to the nearest interval the hardware can represent.
 .It Va hw.intel_rapl.power_mw
 Average package power, in milliwatts, over the interval since the previous
 read of this variable.

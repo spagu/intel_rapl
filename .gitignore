@@ -11,3 +11,9 @@ opt_*.h
 export_syms
 *_if.[ch]
 .tmp_*
+
+# unit test binary and coverage
+tests/unit/test_rapl_calc
+*.gcda
+*.gcno
+*.gcov

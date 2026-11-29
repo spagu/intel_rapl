@@ -103,6 +103,71 @@ test_window_clamps(void)
 }
 
 /*
+ * The millisecond pair, for windows the seconds pair cannot express.
+ */
+static void
+test_window_ms(void)
+{
+	static const uint32_t exact[] = { 1, 2, 8, 250, 1000, 28000, 56000 };
+	uint32_t i, back;
+	char buf[64];
+
+	/* Y=1, Z=1 -> 2.5 ticks / 1024 s = 2.44 ms -> 2 ms; a common PL2 */
+	check_eq("decode_ms Y=1 Z=1 -> 2 ms",
+	    rapl_window_decode_ms(1 | (1u << 5), 10), 2);
+	/* the same field is what reads as 0 in seconds */
+	check_eq("decode Y=1 Z=1 -> 0 s",
+	    rapl_window_decode(1 | (1u << 5), 10), 0);
+	/* Y=14, Z=3 -> 28672 ticks -> exactly 28000 ms */
+	check_eq("decode_ms Y=14 Z=3 -> 28000 ms",
+	    rapl_window_decode_ms(14 | (3u << 5), 10), 28000);
+	/* Y=0 -> one tick, 0.98 ms, rounds to 1 rather than flooring to 0 */
+	check_eq("decode_ms Y=0 Z=0 -> 1 ms",
+	    rapl_window_decode_ms(0, 10), 1);
+
+	for (i = 0; i < sizeof(exact) / sizeof(exact[0]); i++) {
+		back = rapl_window_decode_ms(
+		    rapl_window_encode_ms(exact[i], 10), 10);
+		snprintf(buf, sizeof(buf), "roundtrip %u ms", exact[i]);
+		check_eq(buf, back, exact[i]);
+	}
+
+	/*
+	 * Reading a sub-second window and writing it back keeps the figure,
+	 * though below about 4 ms neighbouring fields share a millisecond, so
+	 * the field itself may move to the one next to it.
+	 */
+	check_eq("write-back of 2 ms still reads 2 ms",
+	    rapl_window_decode_ms(rapl_window_encode_ms(
+	    rapl_window_decode_ms(1 | (1u << 5), 10), 10), 10), 2);
+
+	/* Y=30 needs more than 32 bits; it must not wrap to a zero window */
+	check_eq("decode Y=30 Z=0 -> 2^20 s",
+	    rapl_window_decode(30, 10), 1u << 20);
+
+	/* zero lands on the shortest window, one tick */
+	check_eq("encode_ms 0 -> field 0", rapl_window_encode_ms(0, 10), 0);
+
+	/* above the ceiling clamps to it */
+	check_eq("encode_ms clamps to the ceiling",
+	    rapl_window_encode_ms(4000000000u, 10),
+	    rapl_window_encode_ms(RAPL_MAX_WINDOW_MS, 10));
+	check_eq("ms and s agree at the ceiling",
+	    rapl_window_encode_ms(RAPL_MAX_WINDOW_MS, 10),
+	    rapl_window_encode(RAPL_MAX_WINDOW_SEC, 10));
+
+	/* Y=31 would overflow the shift; both units report the ceiling */
+	check_eq("decode Y=31 -> ceiling",
+	    rapl_window_decode(31, 10), RAPL_MAX_WINDOW_SEC);
+	check_eq("decode_ms Y=31 -> ceiling",
+	    rapl_window_decode_ms(31, 10), RAPL_MAX_WINDOW_MS);
+
+	/* a huge window with a zero time shift saturates instead of wrapping */
+	check_eq("decode_ms saturates",
+	    rapl_window_decode_ms(30 | (3u << 5), 0), UINT32_MAX);
+}
+
+/*
  * The bounds check is the last thing standing between a typo and a machine
  * throttled into uselessness, so it gets tested on its own rather than only
  * through the MSR path - which on locked hardware is never reached at all.
@@ -137,6 +202,7 @@ main(void)
 	test_window_decode_known();
 	test_window_roundtrip();
 	test_window_clamps();
+	test_window_ms();
 	test_bounds();
 
 	printf("%d checks, %d failures\n", checks, failures);

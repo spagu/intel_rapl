@@ -1,8 +1,9 @@
 # intel_rapl
 
 [![FreeBSD](https://img.shields.io/badge/FreeBSD-15.1-AB2B28?style=for-the-badge&logo=freebsd&logoColor=white)](https://www.freebsd.org/)
+[![MidnightBSD](https://img.shields.io/badge/MidnightBSD-4.0.9-1B2A49?style=for-the-badge)](https://www.midnightbsd.org/)
 [![Licence](https://img.shields.io/badge/Licence-BSD--2--Clause-4C8EDA?style=for-the-badge)](LICENSE)
-[![Version](https://img.shields.io/badge/Version-0.1.0-2E7D32?style=for-the-badge)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/Version-0.2.0-2E7D32?style=for-the-badge)](CHANGELOG.md)
 
 Read and set the Intel CPU package power envelope on FreeBSD.
 
@@ -47,6 +48,22 @@ Every figure in this README was read from this machine, not estimated:
 | System | FreeBSD 15.1-RELEASE-p3, amd64 |
 | Limit register | locked by firmware |
 
+### Reported by users
+
+Read from other people's machines and passed on as reported:
+
+| | |
+|---|---|
+| CPU | Intel Core Ultra 5 245K (desktop) |
+| Package TDP | 125 W, from `MSR_PKG_POWER_INFO` |
+| System | MidnightBSD 4.0.9, amd64 |
+| Limit register | not locked |
+| Result | PL1, PL2 and package power read correctly ([#1](https://github.com/spagu/intel_rapl/issues/1)) |
+
+MidnightBSD carries the module in mports. On this processor the PL2 window is
+shorter than a second, so `pl2_window_sec` reads `0` — use `pl2_window_ms`
+for it. The report covers reading only, not writing a limit.
+
 Reports from other hardware are welcome, particularly from machines where the
 limit register is *not* locked — the write path has necessarily been tested
 only against a refusal here.
@@ -64,7 +81,7 @@ PCI function would add a dependency without adding capability.
 
 ## Requirements
 
-- FreeBSD 13 or later, amd64
+- FreeBSD 13 or later, amd64; MidnightBSD 4.x is reported to work
 - Intel CPU, Sandy Bridge or newer
 - kernel sources in `/usr/src` to build the module
 
@@ -128,7 +145,7 @@ persist beyond the module itself. `hw.intel_rapl.locked` reports the same.
 sysctl hw.intel_rapl
 
 hw.intel_rapl.tdp_watts: 15
-hw.intel_rapl.max_watts: 0
+hw.intel_rapl.hw_max_watts: 0
 hw.intel_rapl.locked: 1
 hw.intel_rapl.pl1_watts: 15
 hw.intel_rapl.pl2_watts: 25
@@ -138,12 +155,14 @@ hw.intel_rapl.power_mw: 18761
 | sysctl | meaning |
 |---|---|
 | `tdp_watts` | package thermal design power, read-only |
-| `max_watts` | highest limit the hardware advertises; `0` when firmware leaves the field empty |
+| `hw_max_watts` | highest limit the hardware advertises; `0` when firmware leaves the field empty |
 | `locked` | firmware sealed the limit register — writes will fail |
 | `pl1_watts` | sustained power limit, read/write |
 | `pl2_watts` | short-term burst limit, read/write |
 | `pl1_window_sec` | interval the sustained limit is averaged over, read/write |
 | `pl2_window_sec` | interval the burst limit is averaged over, read/write |
+| `pl1_window_ms` | the same interval as `pl1_window_sec`, in milliseconds |
+| `pl2_window_ms` | the same interval as `pl2_window_sec`, in milliseconds |
 | `min_allowed_watts` | lowest limit this driver will accept, read/write |
 | `max_allowed_watts` | highest it will accept; `0` disables the check |
 | `power_mw` | actual package power since the previous read |
@@ -163,6 +182,20 @@ A long window lets the package run well above its limit for tens of seconds
 before anything intervenes, which is exactly the burst behaviour a laptop
 wants and exactly the wrong thing when the heatsink cannot keep up. Shortening
 it makes the limit bite sooner.
+
+Each window is exposed twice, in seconds and in milliseconds, and both names
+read and write the same register field. Seconds suit PL1. A burst window is
+usually a few milliseconds, which `pl2_window_sec` can only show as `0` and
+can only set to a second or more, so use `pl2_window_ms` there:
+
+```sh
+sysctl hw.intel_rapl.pl2_window_ms
+hw.intel_rapl.pl2_window_ms: 2
+```
+
+The hardware stores the window as a coarse mantissa and exponent, so a write
+lands on the nearest representable value and reads back as that. Below about
+4 ms neighbouring values share a millisecond figure.
 
 ### Bounds
 

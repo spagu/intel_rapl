@@ -5,6 +5,32 @@ this project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- **MidnightBSD listed as a system the driver is reported to work on.** A user
+  report ([#1](https://github.com/spagu/intel_rapl/issues/1)) covers a Core
+  Ultra 5 245K on MidnightBSD 4.0.9 with an unlocked limit register: PL1, PL2
+  and package power read correctly. The README gains a badge, a "Reported by
+  users" table and a note that a sub-second PL2 window reads as `0` in
+  `pl2_window_sec`.
+
+- **`pl1_window_ms` and `pl2_window_ms` sysctls**, the averaging windows in
+  milliseconds. They sit beside `pl1_window_sec` and `pl2_window_sec`, which
+  are unchanged, and address the same register fields. A burst window is
+  usually a few milliseconds, which the seconds pair reads as `0` and can only
+  set to a second or more; the report in #1 showed exactly that.
+
+### Fixed
+
+- Window arithmetic is done in 64-bit quarter ticks. With an exponent of 30
+  the 32-bit product wrapped to zero, and for exponents below 2 the fractional
+  part of the mantissa was dropped. Neither affected the windows seen on
+  tested hardware.
+- `hw_max_watts` was documented as `max_watts` in the README and
+  `intel_rapl(4)`.
+- The unit test binary was tracked in git; it is now ignored.
+- README version badge said 0.1.0 while `VERSION` was 0.2.0.
+
 ### Changed
 
 - **Documented `loader.conf` as the way to load the driver at boot**, and said

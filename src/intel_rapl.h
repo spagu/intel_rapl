@@ -88,6 +88,7 @@
 #define	PKG_LIMIT_TIME_Z_SHIFT	22
 #define	PKG_LIMIT_TIME_Z_MASK	0x03ULL
 #define	RAPL_MAX_WINDOW_SEC	128
+#define	RAPL_MAX_WINDOW_MS	(RAPL_MAX_WINDOW_SEC * 1000)
 
 #ifdef _KERNEL
 struct rapl_softc {
@@ -119,6 +120,8 @@ struct rapl_softc {
  */
 uint32_t rapl_window_decode(uint32_t field, uint32_t time_shift);
 uint32_t rapl_window_encode(uint32_t seconds, uint32_t time_shift);
+uint32_t rapl_window_decode_ms(uint32_t field, uint32_t time_shift);
+uint32_t rapl_window_encode_ms(uint32_t ms, uint32_t time_shift);
 int	 rapl_check_bounds(uint32_t watts, uint32_t min_allowed,
 	    uint32_t max_allowed);
 
